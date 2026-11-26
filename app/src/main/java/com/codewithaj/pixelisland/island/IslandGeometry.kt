@@ -79,17 +79,25 @@ object IslandGeometry {
         screenWidthPx: Float,
         density: Float,
         renderer: IslandContentRenderer?,
+        /** User size choices for the compact pill and expanded card (see [Calibration]). */
+        calibration: Calibration = Calibration(),
     ): ShapeTarget = when (mode) {
         IslandMode.HIDDEN -> ShapeTarget(idle.centerX, idle.top, idle.width, idle.height, idle.cornerRadius, alpha = 0f)
         IslandMode.IDLE -> ShapeTarget(idle.centerX, idle.top, idle.width, idle.height, idle.cornerRadius, alpha = 1f)
         IslandMode.COMPACT -> {
             val wing = renderer?.compactWingPx(idle.height) ?: 0f
-            val w = minOf(idle.width + wing * 2f, screenWidthPx - COMPACT_SIDE_MARGIN_DP * 2f * density)
+            val natural = idle.width + wing * 2f
+            // The user may widen or narrow it, but never so narrow that content sits on the camera.
+            val w = (natural + calibration.compactExtraDp * density)
+                .coerceAtLeast(minOf(natural, idle.width + idle.height * 1.6f))
+                .coerceAtMost(screenWidthPx - COMPACT_SIDE_MARGIN_DP * 2f * density)
             val cx = idle.centerX.coerceIn(w / 2f, screenWidthPx - w / 2f)
             ShapeTarget(cx, idle.top, w, idle.height, idle.height / 2f, alpha = 1f)
         }
         IslandMode.EXPANDED -> {
-            val w = minOf(screenWidthPx - EXPANDED_SIDE_MARGIN_DP * 2f * density, EXPANDED_MAX_WIDTH_DP * density)
+            val fit = screenWidthPx - EXPANDED_SIDE_MARGIN_DP * 2f * density
+            val w = if (calibration.expandedWidthDp > 0f) minOf(calibration.expandedWidthDp * density, fit)
+            else minOf(fit, EXPANDED_MAX_WIDTH_DP * density)
             val h = renderer?.expandedHeightPx(density) ?: (idle.height * 3f)
             ShapeTarget(screenWidthPx / 2f, idle.top, w, h, minOf(EXPANDED_RADIUS_DP * density, h / 2f), alpha = 1f)
         }

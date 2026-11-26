@@ -43,6 +43,18 @@ data class IslandSettings(
     // ---- Per-app filter (applies to notification previews and app-owned live activities) ----
     val appFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_BLOCKED,
     val appFilterPackages: Set<String> = emptySet(),
+
+    // ---- Look (skins change colours and decorations only, never behaviour) ----
+    val islandSkin: IslandSkin = IslandSkin.CLASSIC,
+    val borderMode: BorderMode = BorderMode.SKIN,
+    /** ARGB colour used when [borderMode] is [BorderMode.CUSTOM]. */
+    val borderColor: Int = DEFAULT_CUSTOM_BORDER,
+    /** Soft glow around the border (skin or custom). */
+    val borderGlow: Boolean = true,
+    // Music card looks, independent of the skin.
+    val musicBar: MusicBarStyle = MusicBarStyle.SKIN,
+    val musicBackground: MusicBackground = MusicBackground.SKIN,
+    val musicColor: MusicColor = MusicColor.SKIN,
 ) {
     fun allowsApp(packageName: String): Boolean = when (appFilterMode) {
         AppFilterMode.ALL_EXCEPT_BLOCKED -> packageName !in appFilterPackages
@@ -51,7 +63,38 @@ data class IslandSettings(
 
     companion object {
         const val AUTO = -1f
+        /** Gold: the first custom colour offered. */
+        const val DEFAULT_CUSTOM_BORDER = 0xFFFFC21A.toInt()
     }
+}
+
+/** Island skins. [CLASSIC] is the original plain black pill and the default. */
+enum class IslandSkin { CLASSIC, NEON, GOLD, NINJA, DRIP, WEB, NIGHT_BAT, CAT_EYES, RED_ARMOR }
+
+/** Look of the music seek bar. [SKIN] = whatever the chosen skin comes with. */
+enum class MusicBarStyle { SKIN, CLASSIC, GLOW, WAVE, PULSE, SPECTRUM }
+
+/** Background of the expanded music card. [SKIN] = the skin's own choice. */
+enum class MusicBackground { SKIN, PLAIN, ALBUM_BLUR }
+
+/** Colour of the music bar and equaliser. */
+enum class MusicColor {
+    /** The skin's colour (album-art colour if the skin has none). */
+    SKIN,
+    /** Always the album-art colour. */
+    ALBUM,
+    /** The island's border colour (skin or custom), if there is a border. */
+    BORDER,
+}
+
+/** Where the island's border colour comes from. */
+enum class BorderMode {
+    /** The skin's own border (Classic and Drip have none). */
+    SKIN,
+    /** [IslandSettings.borderColor], on any skin. */
+    CUSTOM,
+    /** No border, even if the skin has one. */
+    NONE,
 }
 
 data class Calibration(
@@ -61,6 +104,10 @@ data class Calibration(
     val heightDp: Float = IslandSettings.AUTO,
     /** [IslandSettings.AUTO] = fully rounded ends (height / 2). */
     val cornerRadiusDp: Float = IslandSettings.AUTO,
+    /** Extra width (dp, can be negative) of the pill while it shows compact content (music, timers). */
+    val compactExtraDp: Float = 0f,
+    /** Width of the expanded card; [IslandSettings.AUTO] = screen width minus margins (max 420 dp). */
+    val expandedWidthDp: Float = IslandSettings.AUTO,
 )
 
 /** "package · channel id · channel name" stored as one string in a DataStore string set. */

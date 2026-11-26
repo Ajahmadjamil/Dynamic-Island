@@ -35,6 +35,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Palette
+import com.codewithaj.pixelisland.data.BorderMode
+import com.codewithaj.pixelisland.island.skin.label
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material3.Card
@@ -98,66 +101,100 @@ fun HomeScreen(settings: IslandSettings, navigate: (Screen) -> Unit) {
         ) {
             item { StatusCard(settings, status, onFix = { navigate(Screen.Setup) }) }
 
-            item { SectionTitle("Island") }
+            // ---- 1. The basics -------------------------------------------------------------
+            item { SectionTitle("Island", hint = "Turn the island on and choose when it's visible.") }
             item {
                 GroupCard {
-                    SwitchRow("Show island", checked = settings.islandEnabled) { v -> update { it.copy(islandEnabled = v) } }
                     SwitchRow(
-                        "Show idle pill",
-                        subtitle = "Keep the black pill visible when nothing is happening",
+                        "Show island",
+                        subtitle = "Turns Pixel Island on or off",
+                        checked = settings.islandEnabled,
+                    ) { v -> update { it.copy(islandEnabled = v) } }
+                    SwitchRow(
+                        "Show when nothing is happening",
+                        subtitle = "Keep the small pill around the camera even when there's no music, call or alert",
                         checked = settings.showIdlePill,
                     ) { v -> update { it.copy(showIdlePill = v) } }
-                    SwitchRow("Hide in landscape", checked = settings.hideInLandscape) { v -> update { it.copy(hideInLandscape = v) } }
                     SwitchRow(
-                        "Hide in fullscreen apps & games",
-                        subtitle = "Best effort; depends on your phone",
+                        "Hide when the phone is sideways",
+                        subtitle = "Hides the island in landscape",
+                        checked = settings.hideInLandscape,
+                    ) { v -> update { it.copy(hideInLandscape = v) } }
+                    SwitchRow(
+                        "Hide in full-screen apps and games",
+                        subtitle = "Videos, games and other apps that hide the status bar. Works on most phones",
                         checked = settings.hideInFullscreen,
                     ) { v -> update { it.copy(hideInFullscreen = v) } }
-                    SwitchRow(
-                        "Fallback overlay mode",
-                        subtitle = if (status.overlay) "Use when the accessibility service is off" else "Needs \"Display over other apps\"",
-                        checked = settings.useFallbackOverlay,
-                        enabled = status.overlay,
-                    ) { v ->
-                        update { it.copy(useFallbackOverlay = v) }
-                        if (v && !status.accessibility) OverlayFallbackService.start(context) else OverlayFallbackService.stop(context)
+                }
+            }
+
+            // ---- 2. How it looks -----------------------------------------------------------
+            item { SectionTitle("Look", hint = "Skins, colours, size and speed. Nothing here changes what the island does.") }
+            item {
+                GroupCard {
+                    NavRow(Icons.Outlined.Palette, "Island style", styleSummary(settings) + " · skins, border, music bar") { navigate(Screen.Style) }
+                    NavRow(Icons.Outlined.Straighten, "Position & size", "Fit the pill over your camera; widths with content") { navigate(Screen.Calibration) }
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text("Animation speed", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "How quickly the island grows, shrinks and changes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            val options = AnimationSpeed.entries
+                            options.forEachIndexed { i, speed ->
+                                SegmentedButton(
+                                    selected = settings.animationSpeed == speed,
+                                    onClick = { update { it.copy(animationSpeed = speed) } },
+                                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                                ) { Text(speedLabel(speed)) }
+                            }
+                        }
                     }
                 }
             }
 
-            item { SectionTitle("Live activities") }
+            // ---- 3. What it shows ----------------------------------------------------------
+            item {
+                SectionTitle(
+                    "Things in progress",
+                    hint = "Stay on the island while they're going on. Tap to open the app; hold or swipe down for the big view; swipe up to make it small again.",
+                )
+            }
             item {
                 GroupCard {
-                    SwitchRow("Music", subtitle = "Now playing from any media app", checked = settings.showMedia) { v ->
+                    SwitchRow("Music & media", subtitle = "What's playing in any music or video app, with controls", checked = settings.showMedia) { v ->
                         update { it.copy(showMedia = v) }
                     }
-                    SwitchRow("Calls", subtitle = "Incoming call with answer/decline, call timer", checked = settings.showCalls) { v ->
+                    SwitchRow("Phone calls", subtitle = "Answer or decline incoming calls; call timer while you talk", checked = settings.showCalls) { v ->
                         update { it.copy(showCalls = v) }
                     }
-                    SwitchRow("Timers & stopwatch", subtitle = "From your clock app", checked = settings.showTimers) { v ->
+                    SwitchRow("Timers & stopwatch", subtitle = "Countdowns and stopwatches from your Clock app", checked = settings.showTimers) { v ->
                         update { it.copy(showTimers = v) }
                     }
                     SwitchRow(
-                        "Navigation & live progress",
-                        subtitle = "Maps directions, deliveries, rides, downloads (Android 16 Live Updates)",
+                        "Directions, deliveries & progress",
+                        subtitle = "Maps turn-by-turn, food orders, rides and downloads (apps that support Android Live Updates)",
                         checked = settings.showLiveUpdates,
                     ) { v -> update { it.copy(showLiveUpdates = v) } }
                 }
             }
 
-            item { SectionTitle("Alerts") }
+            item { SectionTitle("Quick pop-ups", hint = "Short messages when something on your phone changes. They go away by themselves.") }
             item {
                 GroupCard {
-                    SwitchRow("Charging & low battery", checked = settings.alertCharging) { v ->
+                    SwitchRow("Charging & low battery", subtitle = "When you plug in, unplug, or the battery runs low", checked = settings.alertCharging) { v ->
                         update { it.copy(alertCharging = v) }
                     }
-                    SwitchRow("Silent mode", subtitle = "Ring / vibrate / silent changes", checked = settings.alertRinger) { v ->
+                    SwitchRow("Sound mode", subtitle = "When you switch between ring, vibrate and silent", checked = settings.alertRinger) { v ->
                         update { it.copy(alertRinger = v) }
                     }
                     SwitchRow(
                         "Bluetooth devices",
-                        subtitle = if (status.bluetooth) "Headphones and watches, with battery when available"
-                        else "Needs the \"Nearby devices\" permission",
+                        subtitle = if (status.bluetooth) "When headphones or a watch connect, with their battery level"
+                        else "When headphones or a watch connect. Needs the \"Nearby devices\" permission",
                         checked = settings.alertBluetooth && status.bluetooth,
                     ) { v ->
                         if (v && !status.bluetooth && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -165,19 +202,19 @@ fun HomeScreen(settings: IslandSettings, navigate: (Screen) -> Unit) {
                         }
                         update { it.copy(alertBluetooth = v) }
                     }
-                    SwitchRow("VPN & hotspot", subtitle = "When a VPN connects or the hotspot turns on/off", checked = settings.alertConnectivity) { v ->
+                    SwitchRow("VPN & hotspot", subtitle = "When a VPN connects, or your hotspot turns on or off", checked = settings.alertConnectivity) { v ->
                         update { it.copy(alertConnectivity = v) }
                     }
                 }
             }
 
-            item { SectionTitle("Notifications") }
+            item { SectionTitle("Notifications", hint = "Messages from your apps.") }
             item {
                 GroupCard {
                     SwitchRow(
-                        "Notification previews",
-                        subtitle = if (!status.notificationListener) "Needs notification access"
-                        else "New notifications drop down from the island",
+                        "Show notifications on the island",
+                        subtitle = if (!status.notificationListener) "Needs notification access (see Setup & permissions below)"
+                        else "New messages drop down from the island. If an app already shows its own pop-up, the island stays out of the way",
                         checked = settings.notificationPreviews,
                     ) { v -> update { it.copy(notificationPreviews = v) } }
                     val nativePopUpApps = settings.popUpChannels
@@ -185,7 +222,7 @@ fun HomeScreen(settings: IslandSettings, navigate: (Screen) -> Unit) {
                         .count { settings.allowsApp(it) && context.packageManager.getLaunchIntentForPackage(it) != null }
                     NavRow(
                         Icons.Outlined.Apps,
-                        "Choose apps",
+                        "Choose which apps",
                         buildString {
                             append(
                                 when (settings.appFilterMode) {
@@ -198,40 +235,39 @@ fun HomeScreen(settings: IslandSettings, navigate: (Screen) -> Unit) {
                             if (settings.notificationPreviews && nativePopUpApps > 0) {
                                 append(" · $nativePopUpApps use Android's pop-up")
                             }
+                            append(". Also applies to things in progress")
                         },
                     ) { navigate(Screen.AppFilter) }
                 }
             }
 
-            item { SectionTitle("Animation speed") }
-            item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    val options = AnimationSpeed.entries
-                    options.forEachIndexed { i, speed ->
-                        SegmentedButton(
-                            selected = settings.animationSpeed == speed,
-                            onClick = { update { it.copy(animationSpeed = speed) } },
-                            shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                        ) { Text(speed.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                    }
-                }
-            }
-
-            item { SectionTitle("Animation playground") }
+            // ---- 4. Try it -----------------------------------------------------------------
+            item { SectionTitle("Try it out", hint = "Play a demo on the real island to see how it moves.") }
             item { PlaygroundCard(enabled = status.canShowIsland && settings.islandEnabled) }
 
-            item { SectionTitle("Setup") }
+            // ---- 5. Setup ------------------------------------------------------------------
+            item { SectionTitle("Setup & permissions", hint = "Only needed once, or when something stops working.") }
             item {
                 GroupCard {
-                    NavRow(Icons.Outlined.Straighten, "Calibrate island", "Position and size over your camera") { navigate(Screen.Calibration) }
                     NavRow(Icons.Outlined.AutoAwesome, "Guided setup", "Step by step, with animated how-tos") { navigate(Screen.Setup) }
-                    NavRow(Icons.Outlined.Security, "All permissions", "See and change each permission") { navigate(Screen.Onboarding) }
+                    NavRow(Icons.Outlined.Security, "All permissions", "See what's on or off and change each one") { navigate(Screen.Onboarding) }
+                    SwitchRow(
+                        "Backup mode",
+                        subtitle = if (status.overlay) "Shows the island even when the Accessibility service is off. " +
+                            "It then sits below the status bar, and the status bar takes taps there"
+                        else "Shows the island without the Accessibility service. Needs \"Display over other apps\"",
+                        checked = settings.useFallbackOverlay,
+                        enabled = status.overlay,
+                    ) { v ->
+                        update { it.copy(useFallbackOverlay = v) }
+                        if (v && !status.accessibility) OverlayFallbackService.start(context) else OverlayFallbackService.stop(context)
+                    }
                     val adbItems = AdbCommands.items(context, status)
                     val requiredMissing = adbItems.count { it.level == AdbCommands.Level.REQUIRED && !it.done }
                     NavRow(
                         Icons.Outlined.Terminal,
-                        "ADB commands",
-                        if (requiredMissing > 0) "$requiredMissing required step(s) missing" else "All required steps done",
+                        "Setup from a computer (ADB)",
+                        if (requiredMissing > 0) "$requiredMissing required step(s) missing" else "For advanced users · all required steps done",
                     ) { navigate(Screen.Adb) }
                 }
             }
@@ -270,8 +306,8 @@ private fun PlaygroundCard(enabled: Boolean) {
     GroupCard {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(
-                if (enabled) "Try the morphs, then tap, long-press or swipe the island itself."
-                else "Enable the island first (accessibility or fallback mode).",
+                if (enabled) "Tap the buttons, then try tapping, holding or swiping the island itself. \"Two at once\" shows a second item in a small bubble."
+                else "Turn the island on first (Accessibility service or backup mode).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -279,12 +315,12 @@ private fun PlaygroundCard(enabled: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 8.dp),
             ) {
-                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_SHOW) }) { Text("Show activity") }
-                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_SWITCH) }) { Text("Switch content") }
-                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_SPLIT) }) { Text("Split bubble") }
-                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_EXPAND) }) { Text("Expand") }
-                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_COLLAPSE) }) { Text("Collapse") }
-                OutlinedButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_CLEAR) }) { Text("Clear") }
+                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_SHOW) }) { Text("Start demo") }
+                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_SWITCH) }) { Text("Change content") }
+                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_SPLIT) }) { Text("Two at once") }
+                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_EXPAND) }) { Text("Big view") }
+                FilledTonalButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_COLLAPSE) }) { Text("Small view") }
+                OutlinedButton(enabled = enabled, onClick = { send(IslandOverlayController.CMD_CLEAR) }) { Text("Stop demo") }
             }
         }
     }
@@ -294,11 +330,11 @@ private fun PlaygroundCard(enabled: Boolean) {
 private fun StatusCard(settings: IslandSettings, status: PermissionStatus, onFix: () -> Unit) {
     val (label, detail, ok) = when {
         !settings.islandEnabled -> Triple("Island off", "Turn on \"Show island\" below.", false)
-        status.accessibility -> Triple("Island running", "Accessibility overlay: drawn above the status bar.", true)
+        status.accessibility -> Triple("Island running", "Shown over the camera, above the status bar.", true)
         settings.useFallbackOverlay && status.overlay -> Triple(
-            "Running in fallback mode",
-            "The status bar sits above the island in this mode and takes taps on it. " +
-                "Enable the accessibility service (tap here) for the real island over the camera.",
+            "Running in backup mode",
+            "In this mode the status bar sits above the island and takes taps on it. " +
+                "Turn on the Accessibility service (tap here) for the real island over the camera.",
             true,
         )
         else -> Triple("Island not running", "Tap to finish setup.", false)
@@ -317,9 +353,26 @@ private fun StatusCard(settings: IslandSettings, status: PermissionStatus, onFix
                 Text(label, style = MaterialTheme.typography.titleMedium)
                 Text(detail, style = MaterialTheme.typography.bodyMedium)
                 if (!status.notificationListener) {
-                    Text("Notification access is off — live activities won't appear.", style = MaterialTheme.typography.bodySmall)
+                    Text("Notification access is off: music, timers and notifications won't appear.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
+}
+
+/** "Golden glow · custom border" style subtitle for the Island style row. */
+private fun styleSummary(s: IslandSettings): String = buildString {
+    append(s.islandSkin.label)
+    when (s.borderMode) {
+        BorderMode.SKIN -> Unit
+        BorderMode.CUSTOM -> append(" · custom border")
+        BorderMode.NONE -> append(" · no border")
+    }
+}
+
+/** Plain words for the animation speed buttons. */
+private fun speedLabel(speed: AnimationSpeed): String = when (speed) {
+    AnimationSpeed.RELAXED -> "Relaxed"
+    AnimationSpeed.NORMAL -> "Normal"
+    AnimationSpeed.SNAPPY -> "Fast"
 }

@@ -83,7 +83,7 @@ fun AdbCommandsScreen(onBack: () -> Unit) {
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { IsletTopBar("ADB commands", scroll, onBack = onBack) },
+        topBar = { IsletTopBar("Setup from a computer", scroll, onBack = onBack) },
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),

@@ -22,6 +22,7 @@ import com.codewithaj.pixelisland.island.IslandMode
 import com.codewithaj.pixelisland.island.IslandUiState
 import com.codewithaj.pixelisland.island.PillBounds
 import com.codewithaj.pixelisland.island.animation.AnimationSpec
+import com.codewithaj.pixelisland.island.skin.SkinStyle
 import com.codewithaj.pixelisland.island.view.IslandContentRenderer
 import com.codewithaj.pixelisland.island.view.IslandView
 import com.codewithaj.pixelisland.island.view.Presentation
@@ -124,6 +125,8 @@ class IslandOverlayController(
     private var statusBarVisible = true
 
     private var skirtBottom = 0f
+    /** Current look (skin + border choices); see [SkinStyle.resolve]. */
+    private var skin = SkinStyle.CLASSIC
 
     private var idle: PillBounds? = null
     private var screenW = 0f
@@ -200,9 +203,23 @@ class IslandOverlayController(
         foregroundPackage = fg
         view.speedMultiplier = s.animationSpeed.stiffnessMultiplier
         view.calibrating = s.calibrating
+        // Skins are paint only: colours, glow, decorations. Nothing else reads them.
+        val newSkin = SkinStyle.resolve(s)
+        val skinChanged = newSkin != skin
+        if (skinChanged) {
+            skin = newSkin
+            view.setSkin(newSkin)
+            mediaRenderer.skinAccent = newSkin.accent
+            mediaRenderer.skinBar = newSkin.mediaBar
+            mediaRenderer.skinBackdrop = newSkin.mediaBackdrop
+        }
         if (geometryChanged) idle = null
         // Calibration changes snap so the pill tracks the sliders 1:1; state changes spring.
         render(animate = !geometryChanged)
+        // A skin with less glow / no drips needs less canvas: shrink now if nothing is moving.
+        if (skinChanged && fixedCanvas && !view.isAnimating()) {
+            idle?.let { ensureCanvasSize(it, needCard = mode == IslandMode.EXPANDED, allowShrink = true) }
+        }
         applyVisibility()
     }
 
@@ -236,7 +253,7 @@ class IslandOverlayController(
             mode == IslandMode.EXPANDED -> AnimationSpec.COLLAPSE
             else -> AnimationSpec.MORPH
         }
-        var t = IslandGeometry.targetFor(newMode, pill, screenW, density, renderer)
+        var t = IslandGeometry.targetFor(newMode, pill, screenW, density, renderer, settings.calibration)
         if (alert is IslandActivity.NotificationPreview) {
             // Notification cards sit just below the status bar so the clock and icons stay
             // visible; the island springs down into the card and back up afterwards.
@@ -308,7 +325,8 @@ class IslandOverlayController(
      * Growing/shrinking the bottom edge of a window anchored at the top moves nothing on screen.
      */
     private fun ensureCanvasSize(pill: PillBounds, needCard: Boolean, allowShrink: Boolean) {
-        val m = MARGIN_DP * 2 * density
+        // Skins may paint below the shape (glow, drips): keep room so nothing is cut off.
+        val m = MARGIN_DP * 2 * density + skin.outsetBottomDp * density
         val room = 1f + AnimationSpec.OVERSHOOT_ROOM
         val full = run {
             val cardTop = maxOf(pill.top, DisplayUtils.statusBarHeightPx(context) + CARD_GAP_DP * density)
@@ -409,10 +427,12 @@ class IslandOverlayController(
     }
 
     private fun setWindowBounds(left: Float, right: Float, bottom: Float) {
-        val m = MARGIN_DP * density
-        val l = floor(left - m).toInt().coerceAtLeast(0)
-        val r = ceil(right + m).toInt().coerceAtMost(screenW.toInt().takeIf { it > 0 } ?: Int.MAX_VALUE)
-        val h = ceil(maxOf(bottom + m, skirtBottom)).toInt()
+        // Skin glow / drips paint outside the shape: widen the margins by what the skin needs.
+        val side = (MARGIN_DP + skin.outsetSideDp) * density
+        val below = (MARGIN_DP + skin.outsetBottomDp) * density
+        val l = floor(left - side).toInt().coerceAtLeast(0)
+        val r = ceil(right + side).toInt().coerceAtMost(screenW.toInt().takeIf { it > 0 } ?: Int.MAX_VALUE)
+        val h = ceil(maxOf(bottom + below, skirtBottom)).toInt()
         if (params.x == l && params.width == r - l && params.height == h) return
         params.x = l
         params.y = 0

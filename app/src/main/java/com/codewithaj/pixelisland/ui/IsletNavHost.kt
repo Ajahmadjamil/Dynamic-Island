@@ -21,9 +21,10 @@ import com.codewithaj.pixelisland.ui.onboarding.OemGuideScreen
 import com.codewithaj.pixelisland.ui.onboarding.OnboardingScreen
 import com.codewithaj.pixelisland.ui.setup.SetupWizardScreen
 import com.codewithaj.pixelisland.ui.setup.needsSetup
+import com.codewithaj.pixelisland.ui.style.IslandStyleScreen
 import com.codewithaj.pixelisland.util.PermissionUtils
 
-enum class Screen { Home, Setup, Onboarding, Calibration, OemGuide, AppFilter, Adb }
+enum class Screen { Home, Setup, Onboarding, Calibration, OemGuide, AppFilter, Adb, Style }
 
 /**
  * Tiny back-stack navigation. A handful of screens don't justify navigation-compose's footprint.
@@ -72,6 +73,7 @@ fun IsletNavHost() {
             Screen.OemGuide -> OemGuideScreen(onBack = back)
             Screen.AppFilter -> AppFilterScreen(settings = current, onBack = back)
             Screen.Adb -> AdbCommandsScreen(onBack = back)
+            Screen.Style -> IslandStyleScreen(settings = current, onBack = back)
         }
     }
 }

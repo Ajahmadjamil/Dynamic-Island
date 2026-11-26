@@ -99,14 +99,24 @@ fun AppLogo(modifier: Modifier = Modifier) {
     }
 }
 
+/** Section heading, with an optional one-line explanation of what the section is for. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
-    )
+fun SectionTitle(text: String, modifier: Modifier = Modifier, hint: String? = null) {
+    Column(modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp)) {
+        Text(
+            text,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (hint != null) {
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
 }
 
 @Composable

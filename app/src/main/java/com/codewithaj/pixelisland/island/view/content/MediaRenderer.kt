@@ -3,6 +3,7 @@ package com.codewithaj.pixelisland.island.view.content
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.os.Build
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -13,12 +14,15 @@ import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
+import com.codewithaj.pixelisland.data.MusicBarStyle
 import com.codewithaj.pixelisland.island.IslandActivity
 import com.codewithaj.pixelisland.island.view.InteractiveContent
 import com.codewithaj.pixelisland.island.view.IslandContentRenderer
 import com.codewithaj.pixelisland.island.view.Presentation
 import com.codewithaj.pixelisland.media.MediaInfo
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.hypot
 import kotlin.math.sin
 
@@ -49,6 +53,19 @@ class MediaRenderer(
     // ---- Paints & scratch objects (allocated once) ---------------------------------------------
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+
+    /**
+     * Colour of the styled seek bar and the equaliser (0 = the album-art colour). Set by the controller; looks only.
+     */
+    var skinAccent: Int = 0
+
+    /** Seek bar style (resolved, never SKIN). CLASSIC = the original white bar. Set by the controller. */
+    var skinBar: MusicBarStyle = MusicBarStyle.CLASSIC
+
+    /** Blurred album art behind the expanded card. Set by the controller. */
+    var skinBackdrop: Boolean = false
+
+    private fun accentOf(info: MediaInfo) = if (skinAccent != 0) skinAccent else info.accent
     private val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = WHITE; textSize = dp(16f); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -62,6 +79,14 @@ class MediaRenderer(
     private val artSrc = RectF()
     private val matrix = Matrix()
     private val path = Path()
+    private val wavePath = Path()
+    private val backdropPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val knobPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var backdropBmp: Bitmap? = null
+    private var backdropShader: BitmapShader? = null
     private val elapsedChars = CharArray(9)
     private val remainingChars = CharArray(10)
 
@@ -133,6 +158,7 @@ class MediaRenderer(
 
     private fun drawExpanded(c: Canvas, l: RectF, info: MediaInfo, a: Int, now: Long) {
         layoutExpanded(l)
+        if (skinBackdrop) drawBackdrop(c, l, info, a)
         drawArt(c, art, dp(14f), info, a)
 
         titlePaint.alpha = a
@@ -148,11 +174,16 @@ class MediaRenderer(
         if (hasDuration) {
             val pos = displayedPosition(info)
             val frac = (pos.toFloat() / info.durationMs).coerceIn(0f, 1f)
-            stroke.strokeWidth = if (scrubbing) dp(9f) else dp(6f)
-            stroke.color = WHITE; stroke.alpha = a * 56 / 255
-            c.drawLine(seek.left, seek.top, seek.right, seek.top, stroke)
-            stroke.alpha = a
-            c.drawLine(seek.left, seek.top, seek.left + (seek.width()) * frac, seek.top, stroke)
+            if (skinBar != MusicBarStyle.CLASSIC) {
+                drawStyledSeek(c, frac, info, a, now)
+            } else {
+                // The original bar: white, no glow, no knob.
+                stroke.strokeWidth = if (scrubbing) dp(9f) else dp(6f)
+                stroke.color = WHITE; stroke.alpha = a * 56 / 255
+                c.drawLine(seek.left, seek.top, seek.right, seek.top, stroke)
+                stroke.alpha = a
+                c.drawLine(seek.left, seek.top, seek.left + (seek.width()) * frac, seek.top, stroke)
+            }
 
             timePaint.alpha = a
             val ty = seek.top + dp(22f)
@@ -286,6 +317,116 @@ class MediaRenderer(
         return BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { shaderA = it }
     }
 
+    /**
+     * Blurred album art filling the card (the tiny backdrop stretched with filtering), with a dark
+     * veil so text stays readable. The island shape clip keeps it inside the card.
+     */
+    private fun drawBackdrop(c: Canvas, l: RectF, info: MediaInfo, a: Int) {
+        val bmp = info.backdrop
+        if (bmp == null || bmp.isRecycled) return
+        if (bmp !== backdropBmp) {
+            // New track only (not per frame).
+            backdropBmp = bmp
+            backdropShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+        val shader = backdropShader ?: return
+        val scale = maxOf(l.width() / bmp.width, l.height() / bmp.height)
+        matrix.setScale(scale, scale)
+        matrix.postTranslate(l.centerX() - bmp.width * scale / 2f, l.centerY() - bmp.height * scale / 2f)
+        shader.setLocalMatrix(matrix)
+        backdropPaint.shader = shader
+        backdropPaint.alpha = a * 150 / 255
+        c.drawRect(l, backdropPaint)
+        fill.color = BLACK; fill.alpha = a * 70 / 255
+        c.drawRect(l, fill)
+    }
+
+    /**
+     * Styled seek bar ([skinBar] other than CLASSIC): the rest of the track is a faint straight
+     * line; the played part depends on the style, with a glowing knob at its end.
+     *  - GLOW: straight accent line with a soft glow.
+     *  - WAVE: a glowing wave that drifts while playing (flat when paused or scrubbing).
+     *  - PULSE: straight line whose glow breathes while playing.
+     *  - SPECTRUM: a row of little bars dancing like an equaliser while playing.
+     * Moving styles use the frames the equaliser already asks for while playing; nothing extra
+     * when paused. No allocations: [wavePath] is rewound, paints are reused.
+     */
+    private fun drawStyledSeek(c: Canvas, frac: Float, info: MediaInfo, a: Int, now: Long) {
+        val y = seek.top
+        val x0 = seek.left
+        val x1 = seek.left + seek.width() * frac
+        val accent = accentOf(info)
+        val moving = info.playing && !scrubbing
+        val t = (now % 60_000L) / 1000f
+        val width = if (scrubbing) dp(7f) else dp(5f)
+
+        stroke.strokeWidth = width
+        stroke.color = WHITE; stroke.alpha = a * 56 / 255
+        if (seek.right > x1) c.drawLine(x1, y, seek.right, y, stroke)
+
+        val shadows = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        // 0..1 breathing used by PULSE (and the knob glow of every style while playing).
+        val breath = if (moving) 0.5f + 0.5f * sin(t * PULSE_SPEED) else 0.5f
+
+        if (x1 - x0 > 1f) {
+            wavePaint.color = accent; wavePaint.alpha = a
+            wavePaint.strokeWidth = width
+            when (skinBar) {
+                MusicBarStyle.WAVE -> {
+                    val amp = if (moving) dp(3.2f) else 0f
+                    val k = (2.0 * PI).toFloat() / dp(26f)
+                    val phase = t * 5.5f
+                    val taper = dp(12f)
+                    wavePath.rewind()
+                    var x = x0
+                    while (true) {
+                        // Ease to flat at both ends so it meets the knob and the bar start cleanly.
+                        val edge = min(1f, min(x - x0, x1 - x) / taper)
+                        val yy = y + amp * edge * sin(k * (x - x0) - phase)
+                        if (x == x0) wavePath.moveTo(x, yy) else wavePath.lineTo(x, yy)
+                        if (x >= x1) break
+                        x = min(x + dp(2f), x1)
+                    }
+                    if (shadows) wavePaint.setShadowLayer(dp(7f), 0f, 0f, accent)
+                    c.drawPath(wavePath, wavePaint)
+                }
+                MusicBarStyle.SPECTRUM -> {
+                    val step = dp(4.5f)
+                    wavePaint.strokeWidth = dp(2.6f)
+                    if (shadows) wavePaint.setShadowLayer(dp(5f), 0f, 0f, accent)
+                    var x = x0 + dp(1.3f)
+                    var i = 0
+                    while (x < x1 - dp(4f)) {
+                        val level = if (moving) 0.25f + 0.75f * abs(sin(t * (3.1f + (i % 5) * 0.7f) + i * 0.9f)) else 0.25f
+                        val half = dp(1.5f) + dp(6f) * level
+                        c.drawLine(x, y - half, x, y + half, wavePaint)
+                        x += step
+                        i++
+                    }
+                }
+                MusicBarStyle.PULSE -> {
+                    if (shadows) wavePaint.setShadowLayer(dp(4f) + dp(8f) * breath, 0f, 0f, accent)
+                    wavePaint.strokeWidth = width + dp(1.5f) * breath
+                    c.drawLine(x0, y, x1, y, wavePaint)
+                }
+                else -> { // GLOW
+                    if (shadows) wavePaint.setShadowLayer(dp(7f), 0f, 0f, accent)
+                    c.drawLine(x0, y, x1, y, wavePaint)
+                }
+            }
+            wavePaint.clearShadowLayer()
+        }
+
+        // Knob: white ring around an accent core, glowing in the accent colour.
+        val rOuter = (if (scrubbing) dp(10f) else dp(8f)) + if (skinBar == MusicBarStyle.PULSE) dp(1.2f) * breath else 0f
+        knobPaint.color = WHITE; knobPaint.alpha = a
+        if (shadows) knobPaint.setShadowLayer(dp(8f), 0f, 0f, accent)
+        c.drawCircle(x1, y, rOuter, knobPaint)
+        knobPaint.clearShadowLayer()
+        knobPaint.color = accent; knobPaint.alpha = a
+        c.drawCircle(x1, y, rOuter - dp(2.2f), knobPaint)
+    }
+
     /** Rounded, centre-cropped art via a BitmapShader (no per-frame allocation). */
     private fun drawArt(c: Canvas, dst: RectF, radius: Float, info: MediaInfo, a: Int) {
         val bmp = info.art
@@ -293,10 +434,10 @@ class MediaRenderer(
             fill.color = PLACEHOLDER; fill.alpha = a
             c.drawRoundRect(dst, radius, radius, fill)
             // Simple note glyph.
-            fill.color = info.accent; fill.alpha = a
+            fill.color = accentOf(info); fill.alpha = a
             val s = dst.width()
             c.drawCircle(dst.left + s * 0.42f, dst.top + s * 0.66f, s * 0.11f, fill)
-            stroke.color = info.accent; stroke.alpha = a; stroke.strokeWidth = s * 0.06f
+            stroke.color = accentOf(info); stroke.alpha = a; stroke.strokeWidth = s * 0.06f
             c.drawLine(dst.left + s * 0.52f, dst.top + s * 0.66f, dst.left + s * 0.52f, dst.top + s * 0.3f, stroke)
             return
         }
@@ -319,7 +460,7 @@ class MediaRenderer(
         val barW = maxH / 6f
         val gap = barW * 0.75f
         stroke.strokeWidth = barW
-        stroke.color = info.accent; stroke.alpha = a
+        stroke.color = accentOf(info); stroke.alpha = a
         val t = now / 1000f
         for (i in 0 until 4) {
             val level = if (info.playing) 0.3f + 0.7f * abs(sin(t * (2.3f + i * 0.85f) + i * 1.7f)) else 0.22f
@@ -416,6 +557,9 @@ class MediaRenderer(
         const val WHITE = 0xFFFFFFFF.toInt()
         const val GREY = 0xFF98989F.toInt()
         const val PLACEHOLDER = 0xFF2C2C2E.toInt()
+        const val BLACK = 0xFF000000.toInt()
+        /** Radians per second of the PULSE breathing (about 0.9 breaths a second). */
+        const val PULSE_SPEED = 5.6f
         const val NONE = 0
         const val PREV = 1
         const val PLAY = 2

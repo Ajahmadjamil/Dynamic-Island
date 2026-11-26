@@ -88,7 +88,7 @@ fun CalibrationScreen(settings: IslandSettings, onBack: () -> Unit) {
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { IsletTopBar("Calibrate", scroll, onBack = onBack) },
+        topBar = { IsletTopBar("Position & size", scroll, onBack = onBack) },
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
@@ -128,6 +128,33 @@ fun CalibrationScreen(settings: IslandSettings, onBack: () -> Unit) {
                     "Corner radius", if (cal.cornerRadiusDp == AUTO) h / 2f else cal.cornerRadiusDp, 0f..45f, "dp",
                     isAuto = cal.cornerRadiusDp == AUTO, autoLabel = "Pill", onAuto = { set(cal.copy(cornerRadiusDp = AUTO)) },
                 ) { set(cal.copy(cornerRadiusDp = it)) }
+            }
+            item {
+                Text(
+                    "Size with content",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(
+                    "The pill with music or a timer keeps the idle height above. The big card's height follows its content.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item {
+                LabeledSlider(
+                    "Pill with content: extra width", cal.compactExtraDp, -40f..120f, "dp",
+                    isAuto = cal.compactExtraDp == 0f, autoLabel = "Normal", onAuto = { set(cal.copy(compactExtraDp = 0f)) },
+                ) { set(cal.copy(compactExtraDp = it)) }
+            }
+            item {
+                val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+                val maxW = (screenW - 20f).coerceAtLeast(240f)
+                val autoW = minOf(maxW, 420f)
+                LabeledSlider(
+                    "Expanded card width", if (cal.expandedWidthDp == AUTO) autoW else cal.expandedWidthDp, 240f..maxW, "dp",
+                    isAuto = cal.expandedWidthDp == AUTO, onAuto = { set(cal.copy(expandedWidthDp = AUTO)) },
+                ) { set(cal.copy(expandedWidthDp = it)) }
             }
             item {
                 OutlinedButton(onClick = { set(Calibration()) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {

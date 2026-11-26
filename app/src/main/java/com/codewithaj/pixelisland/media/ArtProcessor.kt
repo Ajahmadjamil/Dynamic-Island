@@ -14,7 +14,14 @@ object ArtProcessor {
 
     const val DEFAULT_ACCENT = 0xFFFFFFFF.toInt()
 
-    class Result(val bitmap: Bitmap, val accent: Int, /** True if [bitmap] is our own copy (safe to recycle). */ val owned: Boolean)
+    class Result(
+        val bitmap: Bitmap,
+        val accent: Int,
+        /** True if [bitmap] is our own copy (safe to recycle). */
+        val owned: Boolean,
+        /** Tiny blurred-looking copy for the card background; always ours. */
+        val backdrop: Bitmap? = null,
+    )
 
     fun process(source: Bitmap): Result? {
         if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
@@ -35,10 +42,28 @@ object ArtProcessor {
             } else readable
             if (readable !== source && readable !== scaled) readable.recycle()
 
-            Result(scaled, accentOf(scaled), owned = scaled !== source)
+            Result(scaled, accentOf(scaled), owned = scaled !== source, backdrop = backdropOf(scaled))
         } catch (_: Exception) {
             null // OOM / odd configs: fall back to no art
         }
+    }
+
+    /** Side of the tiny backdrop; drawn stretched with bitmap filtering it reads as a soft blur. */
+    const val BACKDROP_PX = 10
+
+    /**
+     * Tiny averaged copy of the art for the blurred card background (two filtered steps so the
+     * colours average well). Always a new bitmap of ours, or null.
+     */
+    private fun backdropOf(b: Bitmap): Bitmap? = try {
+        if (b.width <= BACKDROP_PX * 4 || b.height <= BACKDROP_PX * 4) null else {
+            val mid = Bitmap.createScaledBitmap(b, BACKDROP_PX * 4, BACKDROP_PX * 4, true)
+            val small = Bitmap.createScaledBitmap(mid, BACKDROP_PX, BACKDROP_PX, true)
+            if (mid !== small && mid !== b) mid.recycle()
+            small.takeIf { it !== b }
+        }
+    } catch (_: Exception) {
+        null
     }
 
     /**

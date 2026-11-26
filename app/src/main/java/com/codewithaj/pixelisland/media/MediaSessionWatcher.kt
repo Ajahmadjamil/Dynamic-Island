@@ -52,6 +52,8 @@ class MediaSessionWatcher(
     private var sessions: List<MediaController> = emptyList()
     private val callbacks = HashMap<MediaSession.Token, MediaController.Callback>()
     private var active: MediaController? = null
+    /** Paused sessions whose player notification was removed (swiped away); hidden until they play again. */
+    private val dismissed = HashSet<MediaSession.Token>()
     private var started = false
 
     // Current track and its art.
@@ -63,6 +65,8 @@ class MediaSessionWatcher(
     private var artTrackKey: String? = null
     private var art: Bitmap? = null
     private var artOwned = false
+    /** Tiny blurred-looking copy of [art] (always ours), for fancy skins. */
+    private var backdrop: Bitmap? = null
     private var accent = ArtProcessor.DEFAULT_ACCENT
     private var artJob: Job? = null
     private var lingerJob: Job? = null
@@ -91,6 +95,7 @@ class MediaSessionWatcher(
         try { msm.removeOnActiveSessionsChangedListener(sessionsListener) } catch (_: Exception) { }
         for (c in sessions) callbacks.remove(c.sessionToken)?.let { c.unregisterCallback(it) }
         callbacks.clear()
+        dismissed.clear()
         sessions = emptyList()
         scope.coroutineContext.cancelChildren()
         clearActivity() // also resets track/art keys so a restart starts clean
@@ -106,6 +111,19 @@ class MediaSessionWatcher(
     fun next() { active?.transportControls?.skipToNext() }
     fun previous() { active?.transportControls?.skipToPrevious() }
     fun seekTo(positionMs: Long) { active?.transportControls?.seekTo(positionMs) }
+
+    /**
+     * A player's media notification was removed (the user swiped it away, or the app closed it).
+     * If that session is paused, go back to idle now instead of lingering; it returns if it plays
+     * again. Main thread (notification listener callback).
+     */
+    fun onMediaNotificationRemoved(token: MediaSession.Token) {
+        if (!started) return
+        val s = sessions.firstOrNull { it.sessionToken == token } ?: return
+        if (isPlaying(s.playbackState)) return
+        dismissed += token
+        refresh()
+    }
 
     // ---- Session tracking ------------------------------------------------------------------------
 
@@ -125,6 +143,7 @@ class MediaSessionWatcher(
                 callbacks[c.sessionToken] = cb
             }
         }
+        dismissed.retainAll(tokens)
         sessions = list
         if (active != null && sessions.none { it.sessionToken == active?.sessionToken }) active = null
         refresh()
@@ -132,8 +151,12 @@ class MediaSessionWatcher(
 
     private fun refresh() {
         if (!started) return
+        // Playing again un-hides a session whose notification had been swiped away.
+        if (dismissed.isNotEmpty()) for (s in sessions) if (isPlaying(s.playbackState)) dismissed.remove(s.sessionToken)
         val playing = sessions.firstOrNull { isPlaying(it.playbackState) && it.metadata != null }
-        val chosen = playing ?: active?.takeIf { a -> sessions.any { it.sessionToken == a.sessionToken } }
+        val chosen = playing ?: active?.takeIf { a ->
+            a.sessionToken !in dismissed && sessions.any { it.sessionToken == a.sessionToken }
+        }
         val meta = chosen?.metadata
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
@@ -183,6 +206,7 @@ class MediaSessionWatcher(
         if (artJob != null && artTrackKey != key && !artGraceOver) return
         val showArt = if (artTrackKey == key) art else null
         val showAccent = if (artTrackKey == key) accent else ArtProcessor.DEFAULT_ACCENT
+        val showBackdrop = if (artTrackKey == key) backdrop else null
 
         val actions = pb?.actions ?: 0L
         state.post(
@@ -201,6 +225,7 @@ class MediaSessionWatcher(
                     canSeek = actions and PlaybackState.ACTION_SEEK_TO != 0L,
                     art = showArt,
                     accent = showAccent,
+                    backdrop = showBackdrop,
                     sessionActivity = chosen.sessionActivity,
                 ),
             ),
@@ -275,6 +300,7 @@ class MediaSessionWatcher(
         releaseArt()
         art = result?.bitmap
         artOwned = result?.owned == true
+        backdrop = result?.backdrop
         accent = result?.accent ?: ArtProcessor.DEFAULT_ACCENT
         artTrackKey = forTrack
     }
@@ -287,10 +313,13 @@ class MediaSessionWatcher(
     private fun releaseArt() {
         val old = art
         val owned = artOwned
+        val oldBackdrop = backdrop
+        backdrop = null
         art = null
         artOwned = false
         accent = ArtProcessor.DEFAULT_ACCENT
         if (old != null && owned) main.postDelayed({ if (!old.isRecycled) old.recycle() }, RECYCLE_DELAY_MS)
+        if (oldBackdrop != null) main.postDelayed({ if (!oldBackdrop.isRecycled) oldBackdrop.recycle() }, RECYCLE_DELAY_MS)
     }
 
     private fun isPlaying(pb: PlaybackState?) = when (pb?.state) {

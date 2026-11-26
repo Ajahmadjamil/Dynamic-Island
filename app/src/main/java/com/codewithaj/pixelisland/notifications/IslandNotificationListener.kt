@@ -1,8 +1,11 @@
 package com.codewithaj.pixelisland.notifications
 
 import android.app.KeyguardManager
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.media.session.MediaSession
+import android.os.Build
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -154,6 +157,8 @@ class IslandNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val key = sbn?.key ?: return
+        // A music player's notification went away (swiped or closed): a paused song leaves the island.
+        mediaTokenOf(sbn)?.let { ServiceLocator.media.onMediaNotificationRemoved(it) }
         liveJobs.remove(key)?.cancel()
         lastLivePost.remove(key)
         ServiceLocator.islandState.remove(LIVE_PREFIX + key)
@@ -162,6 +167,18 @@ class IslandNotificationListener : NotificationListenerService() {
         if (alert is IslandActivity.NotificationPreview && alert.key == key) {
             ServiceLocator.islandState.dismissAlert()
         }
+    }
+
+    private fun mediaTokenOf(sbn: StatusBarNotification): MediaSession.Token? = try {
+        val extras = sbn.notification?.extras
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extras?.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            extras?.getParcelable(Notification.EXTRA_MEDIA_SESSION) as? MediaSession.Token
+        }
+    } catch (_: Exception) {
+        null
     }
 
     companion object {

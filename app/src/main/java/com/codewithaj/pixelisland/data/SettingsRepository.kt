@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +72,8 @@ class SettingsRepository(context: Context) {
                 widthDp = this[K.width] ?: c.widthDp,
                 heightDp = this[K.height] ?: c.heightDp,
                 cornerRadiusDp = this[K.radius] ?: c.cornerRadiusDp,
+                compactExtraDp = this[K.compactExtra] ?: c.compactExtraDp,
+                expandedWidthDp = this[K.expandedWidth] ?: c.expandedWidthDp,
             ),
             animationSpeed = this[K.speed]
                 ?.let { name -> AnimationSpeed.entries.firstOrNull { it.name == name } }
@@ -89,6 +92,23 @@ class SettingsRepository(context: Context) {
                 ?.let { name -> AppFilterMode.entries.firstOrNull { it.name == name } }
                 ?: d.appFilterMode,
             appFilterPackages = this[K.filterPackages] ?: d.appFilterPackages,
+            islandSkin = this[K.skin]
+                ?.let { name -> IslandSkin.entries.firstOrNull { it.name == name } }
+                ?: d.islandSkin,
+            borderMode = this[K.borderMode]
+                ?.let { name -> BorderMode.entries.firstOrNull { it.name == name } }
+                ?: d.borderMode,
+            borderColor = this[K.borderColor] ?: d.borderColor,
+            borderGlow = this[K.borderGlow] ?: d.borderGlow,
+            musicBar = this[K.musicBar]
+                ?.let { name -> MusicBarStyle.entries.firstOrNull { it.name == name } }
+                ?: d.musicBar,
+            musicBackground = this[K.musicBackground]
+                ?.let { name -> MusicBackground.entries.firstOrNull { it.name == name } }
+                ?: d.musicBackground,
+            musicColor = this[K.musicColor]
+                ?.let { name -> MusicColor.entries.firstOrNull { it.name == name } }
+                ?: d.musicColor,
         )
     }
 
@@ -105,6 +125,8 @@ class SettingsRepository(context: Context) {
         this[K.width] = s.calibration.widthDp
         this[K.height] = s.calibration.heightDp
         this[K.radius] = s.calibration.cornerRadiusDp
+        this[K.compactExtra] = s.calibration.compactExtraDp
+        this[K.expandedWidth] = s.calibration.expandedWidthDp
         this[K.speed] = s.animationSpeed.name
         this[K.showMedia] = s.showMedia
         this[K.showCalls] = s.showCalls
@@ -118,6 +140,13 @@ class SettingsRepository(context: Context) {
         this[K.popUpChannels] = s.popUpChannels
         this[K.filterMode] = s.appFilterMode.name
         this[K.filterPackages] = s.appFilterPackages
+        this[K.skin] = s.islandSkin.name
+        this[K.borderMode] = s.borderMode.name
+        this[K.borderColor] = s.borderColor
+        this[K.borderGlow] = s.borderGlow
+        this[K.musicBar] = s.musicBar.name
+        this[K.musicBackground] = s.musicBackground.name
+        this[K.musicColor] = s.musicColor.name
     }
 
     private object K {
@@ -133,6 +162,8 @@ class SettingsRepository(context: Context) {
         val width = floatPreferencesKey("cal_width")
         val height = floatPreferencesKey("cal_height")
         val radius = floatPreferencesKey("cal_radius")
+        val compactExtra = floatPreferencesKey("cal_compact_extra")
+        val expandedWidth = floatPreferencesKey("cal_expanded_width")
         val speed = stringPreferencesKey("animation_speed")
         val showMedia = booleanPreferencesKey("show_media")
         val showCalls = booleanPreferencesKey("show_calls")
@@ -146,5 +177,12 @@ class SettingsRepository(context: Context) {
         val popUpChannels = stringSetPreferencesKey("pop_up_channels")
         val filterMode = stringPreferencesKey("app_filter_mode")
         val filterPackages = stringSetPreferencesKey("app_filter_packages")
+        val skin = stringPreferencesKey("island_skin")
+        val borderMode = stringPreferencesKey("border_mode")
+        val borderColor = intPreferencesKey("border_color")
+        val borderGlow = booleanPreferencesKey("border_glow")
+        val musicBar = stringPreferencesKey("music_bar")
+        val musicBackground = stringPreferencesKey("music_background")
+        val musicColor = stringPreferencesKey("music_color")
     }
 }

@@ -75,7 +75,7 @@ fun OnboardingScreen(
         ) {
             item {
                 Text(
-                    "Pixel Island needs a few permissions to draw over the status bar and show live activities. " +
+                    "Pixel Island needs a few permissions to draw over the status bar and show music, calls, timers and notifications. " +
                         "Everything stays on your device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -99,7 +99,7 @@ fun OnboardingScreen(
             item {
                 PermissionCard(
                     title = "Notification access",
-                    description = "Turns music, calls, timers, navigation and deliveries into live activities.",
+                    description = "Lets the island show music, calls, timers, directions and deliveries.",
                     granted = status.notificationListener,
                     required = true,
                     actionLabel = "Open settings",
@@ -113,7 +113,7 @@ fun OnboardingScreen(
             item {
                 PermissionCard(
                     title = "Display over other apps",
-                    description = "Fallback mode when the accessibility service is off. The pill then shows under the status bar icons.",
+                    description = "For backup mode, when the Accessibility service is off. The pill then shows under the status bar icons.",
                     granted = status.overlay,
                     required = false,
                     actionLabel = "Open settings",
@@ -122,7 +122,7 @@ fun OnboardingScreen(
             item {
                 PermissionCard(
                     title = "Notifications",
-                    description = "Needed for the small persistent notification in fallback mode.",
+                    description = "Needed for the small notification that keeps backup mode running.",
                     granted = status.postNotifications,
                     required = false,
                 ) {

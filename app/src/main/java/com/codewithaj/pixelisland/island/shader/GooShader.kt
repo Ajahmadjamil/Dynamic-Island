@@ -29,6 +29,10 @@ class GooShader {
     private val shader = RuntimeShader(AGSL)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = this@GooShader.shader }
 
+    init {
+        setColor(android.graphics.Color.BLACK)
+    }
+
     /** All values in the coordinate space of the draw call (view coords). */
     fun update(
         left: Float, top: Float, right: Float, bottom: Float, radius: Float,
@@ -42,6 +46,16 @@ class GooShader {
         shader.setFloatUniform("alpha", alpha)
     }
 
+    /** Fill colour of the shape (default black). Set when the skin changes, not per frame. */
+    fun setColor(color: Int) {
+        shader.setFloatUniform(
+            "fill",
+            android.graphics.Color.red(color) / 255f,
+            android.graphics.Color.green(color) / 255f,
+            android.graphics.Color.blue(color) / 255f,
+        )
+    }
+
     private companion object {
         const val AGSL = """
             uniform float4 pill;     // left, top, right, bottom
@@ -49,6 +63,7 @@ class GooShader {
             uniform float3 bubble;   // centre x, centre y, radius
             uniform float k;         // smooth-min blend distance
             uniform float alpha;
+            uniform float3 fill;     // fill colour (skin), 0..1
 
             // Signed distance to a rounded rectangle centred at c with half-extents he.
             float sdRoundRect(float2 p, float2 c, float2 he, float r) {
@@ -70,9 +85,9 @@ class GooShader {
                     float db = length(p - bubble.xy) - bubble.z;
                     d = smin(d, db, max(k, 0.001));
                 }
-                // 1 px anti-aliased edge; output is premultiplied black.
+                // 1 px anti-aliased edge; output is premultiplied (black unless a skin sets a colour).
                 float a = clamp(0.5 - d, 0.0, 1.0) * alpha;
-                return half4(0.0, 0.0, 0.0, a);
+                return half4(half3(fill) * a, a);
             }
         """
     }

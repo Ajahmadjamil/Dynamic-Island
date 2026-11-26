@@ -104,7 +104,7 @@ fun AppFilterScreen(settings: IslandSettings, onBack: () -> Unit) {
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { IsletTopBar("Choose apps", scroll, onBack = onBack) },
+        topBar = { IsletTopBar("Choose which apps", scroll, onBack = onBack) },
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
@@ -125,7 +125,7 @@ fun AppFilterScreen(settings: IslandSettings, onBack: () -> Unit) {
             }
             item {
                 Text(
-                    "Switched-on apps show their notifications and live activities on the island. " +
+                    "Switched-on apps show their notifications and things in progress on the island. " +
                         "You'll never get two pop-ups: if Android already pops a notification up itself, the island " +
                         "stays out of the way. Tap \"Island only\" under an app and turn off \"Pop on screen\" to show " +
                         "it on the island instead.",

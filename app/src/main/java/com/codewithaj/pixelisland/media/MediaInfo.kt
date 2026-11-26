@@ -25,6 +25,8 @@ data class MediaInfo(
     /** Downscaled copy (≤ [ArtProcessor.MAX_ART_PX]); may be recycled shortly after it's replaced. */
     val art: Bitmap?,
     val accent: Int,
+    /** Tiny copy of [art] for the blurred card background (fancy skins); may be recycled like [art]. */
+    val backdrop: Bitmap? = null,
     val sessionActivity: PendingIntent?,
 ) {
     /** A different track (or app) → content cross-fades. */

@@ -415,7 +415,7 @@ private fun pageSpec(step: SetupStep, t: Tutorials, denied: Boolean): PageSpec =
     )
     SetupStep.Notifications -> PageSpec(
         Icons.Outlined.NotificationsActive, Badge.Required,
-        "Bring live activities to the island",
+        "Bring music, calls and timers to the island",
         "Lets the island show your music, calls, timers and navigation. " +
             "Notifications are read on your phone and never leave it.",
         t.notificationAccess, "Open notification access",

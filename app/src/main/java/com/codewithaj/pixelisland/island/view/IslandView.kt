@@ -23,6 +23,8 @@ import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
 import com.codewithaj.pixelisland.island.animation.AnimationSpec
 import com.codewithaj.pixelisland.island.shader.GooShader
+import com.codewithaj.pixelisland.island.skin.SkinPainter
+import com.codewithaj.pixelisland.island.skin.SkinStyle
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -191,7 +193,13 @@ class IslandView(context: Context) : View(context) {
     }
 
     // ---- Drawing resources ---------------------------------------------------------------------
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+    /** Paints the shape in the current skin (glow, fill, drips, eyes, border). */
+    private val skinPainter = SkinPainter(density)
+
+    /** Idle-only decorations (the Ninja eyes) fade out as soon as content arrives. */
+    private var eyesAlpha = 0f
+    private val eyesAnim = spring({ eyesAlpha }, { eyesAlpha = it }, DynamicAnimation.MIN_VISIBLE_CHANGE_ALPHA)
+
     private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF34C759.toInt()
         style = Paint.Style.STROKE
@@ -303,6 +311,14 @@ class IslandView(context: Context) : View(context) {
 
     fun isAnimating(): Boolean = shapeAnims.any { it.isRunning } || bubbleAnims.any { it.isRunning }
 
+    /** Changes only how the shape is painted; geometry, content and gestures are untouched. */
+    fun setSkin(style: SkinStyle) {
+        if (style == skinPainter.style) return
+        skinPainter.setStyle(style)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) goo?.setColor(skinPainter.baseColor)
+        invalidate()
+    }
+
     // ---- Content --------------------------------------------------------------------------------
 
     private fun setContent(
@@ -313,6 +329,14 @@ class IslandView(context: Context) : View(context) {
         layout: RectF,
         snap: Boolean,
     ) {
+        // Idle (no content) → idle-only decorations fade in; content → they fade out.
+        val wantEyes = if (renderer == null) 1f else 0f
+        if (snap || !skinPainter.style.hasIdleFade) {
+            eyesAnim.cancel(); eyesAlpha = wantEyes
+        } else if (eyesAlpha != wantEyes || eyesAnim.isRunning) {
+            animate(eyesAnim, wantEyes, AnimationSpec.SHAPE_FADE)
+        }
+
         val cur = current
         if (cur.renderer === renderer && cur.presentation == presentation && cur.key == key) {
             // Same content: update data in place and follow the container.
@@ -365,6 +389,8 @@ class IslandView(context: Context) : View(context) {
         shapeRect.set(cx - shapeW / 2f, top, cx + shapeW / 2f, top + shapeH)
         val hasBubble = bubbleR > 0.5f
         val bcx = bubbleCx - windowX
+        val skinBubbleR = if (hasBubble) bubbleR else 0f
+        skinPainter.drawGlow(canvas, shapeRect, radius, shapeAlpha, bcx, bubbleCy, skinBubbleR)
         val g = goo
         if (hasBubble && g != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated) {
             // Pill + bubble as one metaball shape (see GooShader).
@@ -378,11 +404,12 @@ class IslandView(context: Context) : View(context) {
             gooRect.inset(-k - 2f, -k - 2f)
             canvas.drawRect(gooRect, g.paint)
         } else {
-            fillPaint.alpha = (shapeAlpha * 255).roundToInt()
-            canvas.drawRoundRect(shapeRect, radius, radius, fillPaint)
+            val fill = skinPainter.prepareFill(shapeRect, shapeAlpha)
+            canvas.drawRoundRect(shapeRect, radius, radius, fill)
             // < API 33: a plain circle that slides out of the pill (no goo).
-            if (hasBubble) canvas.drawCircle(bcx, bubbleCy, bubbleR, fillPaint)
+            if (hasBubble) canvas.drawCircle(bcx, bubbleCy, bubbleR, fill)
         }
+        skinPainter.drawDrips(canvas, shapeRect, radius, shapeAlpha)
 
         // Content is clipped to the (animating) container shape.
         val now = SystemClock.uptimeMillis()
@@ -390,8 +417,10 @@ class IslandView(context: Context) : View(context) {
         clipPath.reset()
         clipPath.addRoundRect(shapeRect, radius, radius, Path.Direction.CW)
         canvas.clipPath(clipPath)
+        skinPainter.drawPattern(canvas, shapeRect, radius, shapeAlpha, eyesAlpha)
         drawSlot(canvas, other, cx, cy, now)
         drawSlot(canvas, current, cx, cy, now)
+        skinPainter.drawIdleDecoration(canvas, shapeRect, shapeAlpha * eyesAlpha)
         canvas.restore()
 
         // Bubble content fades in only once the bubble has (nearly) reached full size.
@@ -408,6 +437,7 @@ class IslandView(context: Context) : View(context) {
                 canvas.restore()
             }
         }
+        skinPainter.drawBorder(canvas, shapeRect, radius, shapeAlpha, bcx, bubbleCy, skinBubbleR)
         canvas.restore()
 
         if (calibrating) drawGuide(canvas)
@@ -609,6 +639,7 @@ class IslandView(context: Context) : View(context) {
         for (a in shapeAnims) a.cancel()
         for (a in bubbleAnims) a.cancel()
         pressAnim.cancel()
+        eyesAnim.cancel()
         for (s in arrayOf(slotA, slotB)) { s.alphaAnim.cancel(); s.scaleAnim.cancel() }
         super.onDetachedFromWindow()
     }
