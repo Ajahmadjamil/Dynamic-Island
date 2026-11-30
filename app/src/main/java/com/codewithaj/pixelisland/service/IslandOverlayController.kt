@@ -395,7 +395,8 @@ class IslandOverlayController(
             else -> true
         }
         if (!featureOn) return false
-        if (pkg != null && !settings.allowsApp(pkg)) return false
+        // The per-app list is for notifications; it covers music, calls etc. only if the user asks.
+        if (pkg != null && settings.appFilterLiveActivities && !settings.allowsApp(pkg)) return false
         // Like iOS: a compact activity steps aside while its own app is open.
         if (!ui.expanded && pkg != null && pkg == foregroundPackage) return false
         return true

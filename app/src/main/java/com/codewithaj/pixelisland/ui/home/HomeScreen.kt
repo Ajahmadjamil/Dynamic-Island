@@ -235,7 +235,7 @@ fun HomeScreen(settings: IslandSettings, navigate: (Screen) -> Unit) {
                             if (settings.notificationPreviews && nativePopUpApps > 0) {
                                 append(" · $nativePopUpApps use Android's pop-up")
                             }
-                            append(". Also applies to things in progress")
+                            if (settings.appFilterLiveActivities) append(". Also applies to music, calls & timers")
                         },
                     ) { navigate(Screen.AppFilter) }
                 }

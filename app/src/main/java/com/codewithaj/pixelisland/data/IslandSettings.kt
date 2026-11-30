@@ -43,6 +43,11 @@ data class IslandSettings(
     // ---- Per-app filter (applies to notification previews and app-owned live activities) ----
     val appFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_BLOCKED,
     val appFilterPackages: Set<String> = emptySet(),
+    /**
+     * Also apply the per-app filter to music, calls, timers and live updates. Off: the filter is
+     * for notifications only, so every music player works (2026-11-30, A12 report).
+     */
+    val appFilterLiveActivities: Boolean = false,
 
     // ---- Look (skins change colours and decorations only, never behaviour) ----
     val islandSkin: IslandSkin = IslandSkin.CLASSIC,

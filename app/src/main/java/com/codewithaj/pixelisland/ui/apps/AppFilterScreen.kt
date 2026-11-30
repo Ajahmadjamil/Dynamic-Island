@@ -53,6 +53,7 @@ import com.codewithaj.pixelisland.ServiceLocator
 import com.codewithaj.pixelisland.data.AppFilterMode
 import com.codewithaj.pixelisland.data.IslandSettings
 import com.codewithaj.pixelisland.ui.components.IsletTopBar
+import com.codewithaj.pixelisland.ui.components.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,7 +126,7 @@ fun AppFilterScreen(settings: IslandSettings, onBack: () -> Unit) {
             }
             item {
                 Text(
-                    "Switched-on apps show their notifications and things in progress on the island. " +
+                    "Switched-on apps can show their notifications on the island. " +
                         "You'll never get two pop-ups: if Android already pops a notification up itself, the island " +
                         "stays out of the way. Tap \"Island only\" under an app and turn off \"Pop on screen\" to show " +
                         "it on the island instead.",
@@ -133,6 +134,14 @@ fun AppFilterScreen(settings: IslandSettings, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
+            }
+            item {
+                SwitchRow(
+                    "Also apply to music, calls & timers",
+                    subtitle = if (settings.appFilterLiveActivities) "Only the apps allowed here can show music, calls, timers and directions"
+                    else "Off: music from any player, calls, timers and directions always show",
+                    checked = settings.appFilterLiveActivities,
+                ) { v -> ServiceLocator.appScope.launch { ServiceLocator.settings.update { it.copy(appFilterLiveActivities = v) } } }
             }
             item {
                 OutlinedTextField(

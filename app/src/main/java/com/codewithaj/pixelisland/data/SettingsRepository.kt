@@ -92,6 +92,7 @@ class SettingsRepository(context: Context) {
                 ?.let { name -> AppFilterMode.entries.firstOrNull { it.name == name } }
                 ?: d.appFilterMode,
             appFilterPackages = this[K.filterPackages] ?: d.appFilterPackages,
+            appFilterLiveActivities = this[K.filterLive] ?: d.appFilterLiveActivities,
             islandSkin = this[K.skin]
                 ?.let { name -> IslandSkin.entries.firstOrNull { it.name == name } }
                 ?: d.islandSkin,
@@ -140,6 +141,7 @@ class SettingsRepository(context: Context) {
         this[K.popUpChannels] = s.popUpChannels
         this[K.filterMode] = s.appFilterMode.name
         this[K.filterPackages] = s.appFilterPackages
+        this[K.filterLive] = s.appFilterLiveActivities
         this[K.skin] = s.islandSkin.name
         this[K.borderMode] = s.borderMode.name
         this[K.borderColor] = s.borderColor
@@ -177,6 +179,7 @@ class SettingsRepository(context: Context) {
         val popUpChannels = stringSetPreferencesKey("pop_up_channels")
         val filterMode = stringPreferencesKey("app_filter_mode")
         val filterPackages = stringSetPreferencesKey("app_filter_packages")
+        val filterLive = booleanPreferencesKey("app_filter_live")
         val skin = stringPreferencesKey("island_skin")
         val borderMode = stringPreferencesKey("border_mode")
         val borderColor = intPreferencesKey("border_color")
